@@ -151,6 +151,12 @@ async function handleAPI(request, env, url, method) {
       const { hostname, ip, stationId, printerIp: reportedPrinterIp } = body;
       const agentData = { hostname, ip, stationId, updated_at: new Date().toISOString() };
       if (reportedPrinterIp) agentData.printerIp = reportedPrinterIp;
+      // Standort ueber oeffentliche IP (Cloudflare-Geo, ca. Ort/Provider – kein GPS)
+      try {
+        const cf = request.cf || {};
+        agentData.publicIp = request.headers.get('CF-Connecting-IP') || null;
+        agentData.geo = { city: cf.city || null, region: cf.region || null, postalCode: cf.postalCode || null, country: cf.country || null, lat: cf.latitude || null, lon: cf.longitude || null, isp: cf.asOrganization || null };
+      } catch (e) {}
       const agentKey = stationId ? 'agent_info_' + stationId : 'agent_info';
       await env.DB.prepare(
         'INSERT INTO kv_store (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value'
