@@ -9,7 +9,16 @@ routes = [
   { pattern = "monitor1.team24.training", custom_domain = true },
   { pattern = "monitor2.team24.training", custom_domain = true },
   { pattern = "monitor3.smarte.events", custom_domain = true },
-  { pattern = "monitor4.smarte.events", custom_domain = true }
+  { pattern = "monitor4.smarte.events", custom_domain = true },
+  # Worker-Routen (Stand Live 05.12.2026) – MUESSEN hier stehen, sonst entfernt ein Deploy sie
+  # (Ausfall Schank 05.12.: kds/monitor1/print.team24.training ohne Route -> Redirect auf Website)
+  { pattern = "kds.team24.training/*", zone_name = "team24.training" },
+  { pattern = "monitor1.team24.training/*", zone_name = "team24.training" },
+  { pattern = "print.team24.training/*", zone_name = "team24.training" },
+  { pattern = "kds.smarte.events/*", zone_name = "smarte.events" },
+  { pattern = "monitor1.smarte.events/*", zone_name = "smarte.events" },
+  { pattern = "monitor2.smarte.events/*", zone_name = "smarte.events" },
+  { pattern = "monitor3.smarte.events/*", zone_name = "smarte.events" }
 ]
 
 # ─── D1 Datenbank ───────────────────────────────────────────
