@@ -5,7 +5,6 @@ import { KDSRoom }    from './kds-room.js';
 import { getHTML }    from './frontend.js';
 import appJs from './app.txt';
 import { getPrinterHTML } from './printer.js';
-import versionInfo from '../version.json';
 
 export { KDSRoom };
 
@@ -85,7 +84,7 @@ export default {
     }
 
     // Beide Domains → gleiches Frontend (Bestellungen + Produkte + Virtuell)
-    return new Response(getHTML(versionInfo.version), {
+    return new Response(getHTML(), {
       headers: { 'Content-Type': 'text/html; charset=utf-8' },
     });
   },
@@ -173,6 +172,135 @@ async function handleAPI(request, env, url, method) {
       return jsonResponse(JSON.parse(row.value));
     }
 
+
+    if (path === "/agent-script" && method === "GET") {
+      const stationId = parseInt(url.searchParams.get("station") || "0");
+      const stations = {
+        1: { hostname: "monitor1", printerIp: "192.168.192.199" },
+        2: { hostname: "monitor2", printerIp: "10.0.0.125" },
+        3: { hostname: "monitor3", printerIp: "192.168.192.212" }
+      };
+      const st = stations[stationId];
+      if (!st) return new Response("station param required (1/2/3)", { status: 400 });
+      const script = `'use strict';
+const https = require('https');
+const http  = require('http');
+const net   = require('net');
+const os    = require('os');
+
+const API_HOST    = 'monitor3.smarte.events';
+const API_KEY     = 'kds-smarte-events-2026';
+const STATION_ID  = ${stationId};
+const HOSTNAME_PI = '${st.hostname}';
+const PRINTER_IP  = '${st.printerIp}';
+const PRINTER_PORT = 9100;
+const PROXY_PORT   = 8009;
+
+function getLocalIp() {
+  for (const ifaces of Object.values(os.networkInterfaces())) {
+    for (const iface of ifaces) {
+      if (iface.family === 'IPv4' && !iface.internal) return iface.address;
+    }
+  }
+  return '127.0.0.1';
+}
+
+function apiRequest(method, path, body, cb) {
+  const data = body ? JSON.stringify(body) : null;
+  const req = https.request({
+    hostname: API_HOST, port: 443, path: '/api' + path,
+    method, headers: {
+      'Content-Type': 'application/json',
+      'X-Api-Key': API_KEY,
+      ...(data ? { 'Content-Length': Buffer.byteLength(data) } : {})
+    }
+  }, res => {
+    let raw = '';
+    res.on('data', c => raw += c);
+    res.on('end', () => {
+      try { cb(null, JSON.parse(raw)); } catch(e) { cb(null, raw); }
+    });
+  });
+  req.on('error', cb);
+  req.setTimeout(8000, () => { req.destroy(new Error('timeout')); });
+  if (data) req.write(data);
+  req.end();
+}
+
+function sendHeartbeat(attempt) {
+  attempt = attempt || 0;
+  const ip = getLocalIp();
+  apiRequest('POST', '/agent', { hostname: HOSTNAME_PI, ip, stationId: STATION_ID }, (err) => {
+    if (err) {
+      console.error('[HB] attempt', attempt + 1, 'failed:', err.message);
+      if (attempt < 2) setTimeout(() => sendHeartbeat(attempt + 1), 5000 * (attempt + 1));
+    } else {
+      console.log('[HB] OK', new Date().toISOString());
+    }
+  });
+}
+
+function sendToPrinter(payload, cb) {
+  const buf = Buffer.isBuffer(payload) ? payload : Buffer.from(payload, 'base64');
+  const sock = new net.Socket();
+  sock.setTimeout(5000);
+  sock.connect(PRINTER_PORT, PRINTER_IP, () => { sock.write(buf); sock.end(); });
+  sock.on('close', () => cb(null));
+  sock.on('error', cb);
+  sock.on('timeout', () => { sock.destroy(); cb(new Error('printer timeout')); });
+}
+
+function processPrintJobs() {
+  apiRequest('GET', '/print-jobs/pending?station=' + STATION_ID, null, (err, data) => {
+    if (err) return;
+    const jobs = (data && (data.results || data)) || [];
+    if (!Array.isArray(jobs) || jobs.length === 0) return;
+    let i = 0;
+    function next() {
+      if (i >= jobs.length) return;
+      const job = jobs[i++];
+      sendToPrinter(job.payload || '', (pErr) => {
+        if (pErr) { console.error('[PRINT] Job', job.id, 'printer error:', pErr.message); next(); return; }
+        apiRequest('POST', '/print-jobs/' + job.id + '/complete', {}, () => {
+          console.log('[PRINT] Job', job.id, 'done');
+          next();
+        });
+      });
+    }
+    next();
+  });
+}
+
+function processReprintJobs() {
+  apiRequest('GET', '/reprint-jobs/pending?station=' + STATION_ID, null, (err, data) => {
+    if (err) return;
+    const jobs = (data && (data.results || data)) || [];
+    if (!Array.isArray(jobs) || jobs.length === 0) return;
+    jobs.forEach(job => {
+      const buf = Buffer.from(job.text || '', 'utf8');
+      sendToPrinter(buf, (pErr) => {
+        if (pErr) { console.error('[REPRINT] Job', job.id, 'failed:', pErr.message); return; }
+        apiRequest('POST', '/reprint-jobs/' + job.id + '/complete', {}, () => {
+          console.log('[REPRINT] Job', job.id, 'done');
+        });
+      });
+    });
+  });
+}
+
+http.createServer((req, res) => {
+  res.writeHead(200, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ station: STATION_ID, hostname: HOSTNAME_PI, printer: PRINTER_IP, uptime: process.uptime() }));
+}).listen(PROXY_PORT, () => console.log('[PROXY] Listening on', PROXY_PORT));
+
+console.log('[KDS] Station', STATION_ID, '(' + HOSTNAME_PI + ') starting --', new Date().toISOString());
+sendHeartbeat();
+setInterval(sendHeartbeat, 30000);
+setInterval(processPrintJobs, 5000);
+setInterval(processReprintJobs, 5000);
+`;
+      return new Response(script, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    }
 
     if (path === '/config' && method === 'GET') {
       const stationParam = url.searchParams.get('station');
@@ -279,12 +407,20 @@ async function handleAPI(request, env, url, method) {
       }
     }
 
-    if (path === '/bon-log' && method === 'GET') {
-      const type = url.searchParams.get('type') || 'incoming';
-      const limit = parseInt(url.searchParams.get('limit')) || 3;
-      const rows = await env.DB.prepare(
-        "SELECT id, type, preview, raw_text, created_at FROM bon_log WHERE type=? ORDER BY id DESC LIMIT ?"
-      ).bind(type, limit).all().catch(() => ({ results: [] }));
+    if (path === "/bon-log" && method === "GET") {
+      const type = url.searchParams.get("type") || "incoming";
+      const limit = parseInt(url.searchParams.get("limit")) || 3;
+      const stationParam = url.searchParams.get("station");
+      let rows;
+      if (stationParam) {
+        rows = await env.DB.prepare(
+          "SELECT id, type, preview, raw_text, created_at FROM bon_log WHERE type=? AND station_id=? ORDER BY id DESC LIMIT ?"
+        ).bind(type, parseInt(stationParam), limit).all().catch(() => ({ results: [] }));
+      } else {
+        rows = await env.DB.prepare(
+          "SELECT id, type, preview, raw_text, created_at FROM bon_log WHERE type=? ORDER BY id DESC LIMIT ?"
+        ).bind(type, limit).all().catch(() => ({ results: [] }));
+      }
       return jsonResponse(rows.results || []);
     }
 
@@ -622,6 +758,21 @@ async function createTicket(env, body) {
     const itemKorrInt = item.is_korrektur ? 1 : 0;
     await env.DB.prepare('INSERT INTO ticket_items (ticket_id, product_name, quantity, extras, is_korrektur) VALUES (?, ?, ?, ?, ?)').bind(ticketId, item.product_name, item.quantity, JSON.stringify(item.extras || []), itemKorrInt).run();
   }
+  try {
+    await env.DB.prepare("ALTER TABLE bon_log ADD COLUMN station_id INTEGER").run().catch(() => {
+    });
+    const visibleItems = (items || []).filter((i) => !i.is_korrektur || i.quantity > 0);
+    if (visibleItems.length > 0 && station_id) {
+      const bonPreview = `Bonierbon
+## Bereich: ${table_number || ""}
+Benutzer: ${bonKellner || "Kellner"}
+` + visibleItems.map((i) => `## ${i.quantity} ${i.product_name}`).join("\n") + "\nBonierbon - Keine Rechnung!";
+      await env.DB.prepare("INSERT INTO bon_log (type, preview, raw_text, created_at, station_id) VALUES (?,?,?,?,?)").bind("incoming", bonPreview, "", (/* @__PURE__ */ new Date()).toISOString(), station_id).run();
+      await env.DB.prepare("DELETE FROM bon_log WHERE type='incoming' AND station_id=? AND id NOT IN (SELECT id FROM bon_log WHERE type='incoming' AND station_id=? ORDER BY id DESC LIMIT 20)").bind(station_id, station_id).run().catch(() => {
+      });
+    }
+  } catch (_e) {
+  }
   return { id: ticketId, ticket_number, table_number, station_id, items, is_korrektur: !!is_korrektur };
 }
 
@@ -646,6 +797,18 @@ async function printTicket(env, ticketId) {
   });
   await env.DB.prepare('INSERT INTO print_jobs (ticket_id, payload) VALUES (?, ?)').bind(ticketId, payload).run();
   await env.DB.prepare("UPDATE tickets SET status = 'printing', printed_at = CURRENT_TIMESTAMP WHERE id = ?").bind(ticketId).run();
+  try {
+    await env.DB.prepare("ALTER TABLE bon_log ADD COLUMN station_id INTEGER").run().catch(() => {
+    });
+    if (ticket.station_id && items.length > 0) {
+      const NL2 = "\n";
+      const bonPreview = `KELLNER: ${ticket.station_name || "BESTELLUNG"}${NL2}Tisch ${ticket.table_number || ""}${NL2}Bon: #${ticket.ticket_number}${NL2}---${NL2}` + items.map((i) => `## ${i.quantity}x  ${i.product_name}`).join(NL2) + `${NL2}---`;
+      await env.DB.prepare("INSERT INTO bon_log (type, preview, raw_text, created_at, station_id) VALUES (?,?,?,?,?)").bind("outgoing", bonPreview, "", (/* @__PURE__ */ new Date()).toISOString(), ticket.station_id).run();
+      await env.DB.prepare("DELETE FROM bon_log WHERE type='outgoing' AND station_id=? AND id NOT IN (SELECT id FROM bon_log WHERE type='outgoing' AND station_id=? ORDER BY id DESC LIMIT 20)").bind(ticket.station_id, ticket.station_id).run().catch(() => {
+      });
+    }
+  } catch (_e) {
+  }
   return { ...ticket, status: 'printing' };
 }
 

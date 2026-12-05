@@ -2,8 +2,7 @@
 //  Frontend HTML
 // ════════════════════════════════════════════════
 
-export function getHTML(appVersion) {
-  const VERSION = appVersion || '?';
+export function getHTML() {
   return `<!DOCTYPE html>
 <html lang="de" data-theme="dark">
 <head>
@@ -19,6 +18,7 @@ export function getHTML(appVersion) {
     --muted: #d0d0d8; --amber:#f59e0b; --adim: #7a4f05;
     --blue:  #3b82f6; --green:#10b981; --red:  #ef4444;
     --font:  'Barlow Condensed', sans-serif; --mono: 'Space Mono', monospace; --hh: 56px;
+    --card-scale: 1;
   }
   [data-theme="light"] {
     --bg:#f5f5f5; --sur:#ffffff; --sur2:#ececec;
@@ -42,7 +42,6 @@ export function getHTML(appVersion) {
   .mon-info{display:flex;flex-direction:column;line-height:1.25}
   .mon-host{font-size:13px;font-weight:700;color:var(--amber);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px}
   .mon-ip{font-family:var(--mono);font-size:11px;color:var(--muted)}
-  .mon-ver{font-family:var(--mono);font-size:10px;color:var(--muted);opacity:.6}
 
   .rot-grp{display:flex;gap:3px}
   .rot-btn{background:transparent;border:1px solid var(--brd);color:var(--muted);padding:5px 9px;border-radius:5px;cursor:pointer;transition:all .15s;display:flex;align-items:center;justify-content:center}
@@ -128,14 +127,25 @@ export function getHTML(appVersion) {
 
   /* ── Produkt-Ansicht ── */
   .pv-wrap{display:flex;flex-direction:column;gap:0;height:100%}
-  .pv-header{padding:14px 16px 10px;border-bottom:2px solid var(--amber);display:flex;align-items:baseline;gap:10px;flex-shrink:0}
+  .pv-header{padding:14px 16px 10px;border-bottom:2px solid var(--amber);display:flex;align-items:center;gap:10px;flex-shrink:0;justify-content:space-between}
   .pv-bons-num{font-family:var(--mono);font-size:42px;font-weight:700;color:var(--amber);line-height:1}
   .pv-bons-lbl{font-size:15px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--txt)}
-  .pv{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;padding:16px;align-content:start;overflow-y:auto;flex:1}
+  .pv{display:grid;grid-template-columns:repeat(auto-fill,minmax(calc(var(--card-scale)*300px),1fr));gap:calc(var(--card-scale)*20px);padding:20px;align-content:start;overflow-y:auto;flex:1}
   .pg{background:var(--sur);border:1px solid var(--brd);border-radius:10px;overflow:hidden;animation:sIn .25s ease;display:flex;flex-direction:column}
-  .pgh{padding:10px 12px 10px 12px;background:var(--sur2);display:flex;justify-content:space-between;align-items:flex-start;gap:8px;border-radius:10px;position:relative;min-height:64px}
-  .pgn{font-size:13px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--txt);flex:1;line-height:1.35;word-break:break-word;padding-right:52px;padding-top:4px}
-  .pgt{font-family:var(--mono);font-size:48px;font-weight:700;color:var(--amber);line-height:1;position:absolute;top:8px;right:10px}
+  .pgh{padding:14px 16px 14px 16px;background:var(--sur2);display:flex;justify-content:space-between;align-items:flex-start;gap:8px;border-radius:10px;position:relative;min-height:calc(var(--card-scale)*100px)}
+  .pgn{font-size:calc(var(--card-scale)*24px);font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--txt);flex:1;line-height:1.3;word-break:break-word;padding-right:80px;padding-top:4px}
+  .pgt{font-family:var(--mono);font-size:calc(var(--card-scale)*64px);font-weight:700;color:var(--amber);line-height:1;position:absolute;top:10px;right:12px}
+  .scale-ctrl{display:flex;align-items:center;gap:6px;background:rgba(0,0,0,.2);border-radius:8px;padding:4px 10px;flex-shrink:0}
+  .scale-ctrl button{background:none;border:1px solid rgba(255,255,255,.25);color:var(--txt);font-size:18px;font-weight:700;width:30px;height:30px;border-radius:5px;cursor:pointer;display:flex;align-items:center;justify-content:center;line-height:1;transition:background .15s;font-family:var(--font)}
+  .scale-ctrl button:hover{background:rgba(255,255,255,.12)}
+  .scale-ctrl .sc-val{font-family:var(--mono);font-size:13px;color:var(--muted);min-width:40px;text-align:center}
+  [data-theme=light] .scale-ctrl{background:rgba(0,0,0,.08)}
+  [data-theme=light] .scale-ctrl button{border-color:rgba(0,0,0,.2);color:#333}
+  .test-mode-btn{background:none;border:1px solid rgba(255,255,255,.25);color:var(--muted);font-size:11px;font-weight:600;padding:4px 10px;border-radius:6px;cursor:pointer;letter-spacing:.5px;transition:background .15s,color .15s,border-color .15s;white-space:nowrap}
+  .test-mode-btn:hover{background:rgba(255,255,255,.1)}
+  .test-mode-btn.active{background:rgba(245,158,11,.2);border-color:var(--amber);color:var(--amber)}
+  [data-theme=light] .test-mode-btn{border-color:rgba(0,0,0,.2);color:#666}
+  [data-theme=light] .test-mode-btn.active{background:rgba(245,158,11,.15);border-color:#b45309;color:#b45309}
   [data-theme=light] .pgt{color:#111}
   [data-theme=light] .pgn{color:#111}
   .prs{padding:4px 0;flex:1}
@@ -377,7 +387,6 @@ export function getHTML(appVersion) {
     <div class="mon-info">
       <div class="mon-host" id="mHost">–</div>
       <div class="mon-ip"   id="mIp">–.–.–.–</div>
-      <div class="mon-ver" id="mVer">v${VERSION}</div>
     </div>
         <button class="cfg-btn" onclick="openCfg()" title="Drucker-Konfiguration">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">

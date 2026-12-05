@@ -1,5 +1,36 @@
 # KDS Küchenmonitor – Changelog
 
+## v1.3.1 – 2026-12-05
+
+### 🔁 Repo = Live (Abgleich)
+Repo und Live-Worker waren auseinandergelaufen: Am 22.06.2026 wurde per `wrangler`
+vom Mac ein heruntergeladenes Live-Bundle bearbeitet und deployt – ohne Repo.
+Dieser Stand baute auf einer Version VOR v1.3.0 auf.
+
+Jetzt im Repo übernommen (exakt aus dem Live-Code, per Syntaxbaum ausgeschnitten):
+- `createTicket` / `printTicket`: Bon-Log (incoming/outgoing) mit `station_id`, max. 20 je Station
+- `GET /api/bon-log?station=N`: Filter nach Station
+- `GET /api/agent-script?station=N`: schlankes Pi-Agent-Skript (Station 1 → Drucker .199,
+  Station 2 → 10.0.0.125, Station 3 → .212)
+- `src/app.txt` = Live (byte-identisch), `getHTML`: Produktkarten-Zoom (`--card-scale`),
+  keine Versionsanzeige mehr
+
+Entfernt (war seit 22.06. NICHT mehr live): Version im Header, Test-Bons und
+Schriftregler in der Bestellungsansicht (v1.3.0) – wiederherstellbar aus Commit 57b2d72.
+
+Prüfung: Repo-Build (wrangler 4.82.1, dry-run) Funktion für Funktion gegen Live-Bundle
+verglichen → identisch (Rest nur Bündel-Artefakte/Polyfills).
+
+### 🔥 Vorfall 05.12.2026: Schank druckt nicht
+`kds.team24.training`, `monitor1.team24.training`, `print.team24.training` hatten keine
+Worker-Route mehr → Weiterleitung auf team24.training-Website, API 404, Pi-Agent WS 522/403.
+Routen im Dashboard neu angelegt. **Alle 7 Routen stehen jetzt in `wrangler.toml`**,
+damit kein Deploy sie wieder entfernt.
+
+### 📌 Regel
+- **Jeder Push auf `main` deployt automatisch live (Workers Builds).**
+- Nie wieder Live-Bundle herunterladen, bearbeiten und per wrangler hochladen.
+
 ## v1.3.0 – 2026-06-07
 
 ### ✨ Features
