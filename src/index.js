@@ -135,6 +135,35 @@ async function handleAPI(request, env, url, method) {
       return jsonResponse(await getPendingJobs(env, stationFilter));
     }
 
+    // ── Remote Netzwerk-Scan: Scan auslösen (sendet scan_devices an Agent via WS) ──
+    if (path === '/scan-trigger' && method === 'POST') {
+      requireApiKey(request, env);
+      const station = url.searchParams.get('station');
+      await broadcastUpdate(env, station, { type: 'scan_devices' });
+      return jsonResponse({ ok: true, triggered: true, station: station || 'all' });
+    }
+
+    // ── Agent meldet Scan-Ergebnis zurück → in KV speichern ──
+    if (path === '/scan-result' && method === 'POST') {
+      requireApiKey(request, env);
+      const station = url.searchParams.get('station') || 'all';
+      const body = await request.json();
+      const key = 'scan_result_' + station;
+      await env.DB.prepare('INSERT INTO kv_store (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
+        .bind(key, JSON.stringify(body)).run().catch(async () => {
+          await env.DB.prepare('CREATE TABLE IF NOT EXISTS kv_store (key TEXT PRIMARY KEY, value TEXT)').run();
+          await env.DB.prepare('INSERT INTO kv_store (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(key, JSON.stringify(body)).run();
+        });
+      return jsonResponse({ ok: true });
+    }
+
+    // ── Scan-Ergebnis abrufen ──
+    if (path === '/scan-result' && method === 'GET') {
+      const station = url.searchParams.get('station') || 'all';
+      const row = await env.DB.prepare('SELECT value FROM kv_store WHERE key=?').bind('scan_result_' + station).first().catch(() => null);
+      return jsonResponse(row ? JSON.parse(row.value) : null);
+    }
+
     if (path === '/print-jobs/recent' && method === 'GET') {
       requireApiKey(request, env);
       return jsonResponse(await getRecentJobs(env));

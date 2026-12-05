@@ -770,6 +770,56 @@ async function discoverPrinter() {
   return null;
 }
 
+// ── Voll-Scan: alle Drucker (9100) + alle erreichbaren Hosts, meldet an Worker ──
+async function scanAllDevices() {
+  const os = require('os');
+  const ifaces = os.networkInterfaces();
+  let baseIp = null, ownIp = null;
+  for (const name of Object.keys(ifaces)) {
+    for (const iface of ifaces[name]) {
+      if (iface.family === 'IPv4' && !iface.internal) {
+        ownIp = iface.address;
+        baseIp = iface.address.split('.').slice(0,3).join('.');
+        break;
+      }
+    }
+    if (baseIp) break;
+  }
+  if (!baseIp) return { error: 'keine lokale IP' };
+  console.log('[FULLSCAN] Scanne ' + baseIp + '.0/24 ...');
+  const ips = [];
+  for (let i = 1; i <= 254; i++) ips.push(baseIp + '.' + i);
+  const PORTS = [9100, 80, 22, 631];
+  const results = [];
+  const BATCH = 40;
+  for (let b = 0; b < ips.length; b += BATCH) {
+    const batch = ips.slice(b, b+BATCH);
+    const checks = await Promise.all(batch.map(async (ip) => {
+      const open = [];
+      for (const port of PORTS) {
+        if (await checkPrinterPort(ip, port, 700)) open.push(port);
+      }
+      return open.length ? { ip, ports: open, isPrinter: open.includes(9100) } : null;
+    }));
+    checks.filter(Boolean).forEach(r => results.push(r));
+  }
+  console.log('[FULLSCAN] Fertig: ' + results.length + ' Geraete');
+  return { baseIp, ownIp, station: CFG.stationId, hostname: require('os').hostname(), devices: results, scannedAt: new Date().toISOString() };
+}
+
+// Scan-Ergebnis an Worker melden (fuer Remote-Abruf)
+async function reportScanResult(data) {
+  try {
+    await fetch((CFG.workerUrl || '') + '/api/scan-result?station=' + CFG.stationId, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': CFG.apiKey || '' },
+      body: JSON.stringify(data),
+      signal: AbortSignal.timeout(15000)
+    });
+    console.log('[FULLSCAN] Ergebnis an Worker gemeldet');
+  } catch(e) { console.log('[FULLSCAN] Report-Fehler: ' + e.message); }
+}
+
 // ── TCP an Drucker mit Timeout ─────────────────────────────────────────
 function printToSocket(ip, port, buf, ms) {
   return new Promise((resolve, reject) => {
@@ -1040,6 +1090,11 @@ if (CFG.workerUrl && CFG.apiKey) {
           if (msg.type === 'print_job') {
             console.log('[WS] ⚡ print_job push → sofort drucken');
             pollJobs().catch(() => {});
+          } else if (msg.type === 'scan_devices') {
+            console.log('[WS] 🔍 scan_devices push → Netzwerk-Scan');
+            scanAllDevices().then(reportScanResult).catch((e) => {
+              reportScanResult({ error: e.message, station: CFG.stationId, scannedAt: new Date().toISOString() });
+            });
           } else if (msg.type === 'ping') {
             ws.send(JSON.stringify({ type: 'pong' }));
           }
@@ -1091,7 +1146,7 @@ if (CFG.workerUrl && CFG.apiKey) {
         console.log('[UPDATE] Neue Version gefunden – Update wird eingespielt...');
         fs.writeFileSync(__filename, newCode, 'utf8');
         console.log('[UPDATE] Neustart in 2 Sekunden...');
-        setTimeout(() => { execSync('sudo systemctl restart kds-agent'); }, 2000);
+        setTimeout(() => { try { execSync('sudo -n systemctl restart kds-agent', {stdio:'ignore'}); } catch(e1) { try { execSync('sudo -n systemctl restart kds', {stdio:'ignore'}); } catch(e2) { process.exit(1); } } }, 2000);
       }
     } catch(e) { /* Update-Check fehlgeschlagen, ignorieren */ }
   }
