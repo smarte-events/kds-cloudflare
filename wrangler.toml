@@ -14,6 +14,7 @@ routes = [
   # (Ausfall Schank 05.12.: kds/monitor1/print.team24.training ohne Route -> Redirect auf Website)
   { pattern = "kds.team24.training/*", zone_name = "team24.training" },
   { pattern = "monitor1.team24.training/*", zone_name = "team24.training" },
+  { pattern = "monitor2.team24.training/*", zone_name = "team24.training" },
   { pattern = "print.team24.training/*", zone_name = "team24.training" },
   { pattern = "kds.smarte.events/*", zone_name = "smarte.events" },
   { pattern = "monitor1.smarte.events/*", zone_name = "smarte.events" },
