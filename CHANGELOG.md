@@ -27,6 +27,11 @@ Worker-Route mehr → Weiterleitung auf team24.training-Website, API 404, Pi-Age
 Routen im Dashboard neu angelegt. **Alle 7 Routen stehen jetzt in `wrangler.toml`**,
 damit kein Deploy sie wieder entfernt.
 
+### 🔌 Auto-Deploy repariert (05.12.2026)
+Workers Builds war noch mit `BerndPauli16/kds-cloudflare` verbunden (Repo umgezogen nach
+`smarte-events`) und das Build-API-Token war ungültig → Pushes wurden nie deployt.
+Neu verbunden: `smarte-events/kds-cloudflare`, Branch `main`, `npx wrangler deploy`.
+
 ### 📌 Regel
 - **Jeder Push auf `main` deployt automatisch live (Workers Builds).**
 - Nie wieder Live-Bundle herunterladen, bearbeiten und per wrangler hochladen.
